@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS watches (
   player TEXT, percent INTEGER,
   rating10 INTEGER, rewatch INTEGER,          -- NULL rewatch = work it out
   status TEXT NOT NULL DEFAULT 'pending',
-  batch_id INTEGER, sent_at INTEGER, approved_at INTEGER
+  batch_id INTEGER, sent_at INTEGER, approved_at INTEGER,
+  excluded INTEGER NOT NULL DEFAULT 0          -- pending, but you chose to leave it out
 );
 CREATE INDEX IF NOT EXISTS watches_status ON watches(status, watched_at);
 CREATE TABLE IF NOT EXISTS batches (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL);
@@ -72,8 +73,10 @@ def init():
         old.rename(path())
     with connect() as con:
         con.executescript(SCHEMA)
-        if "approved_at" not in [c["name"] for c in con.execute("PRAGMA table_info(watches)")]:
-            con.execute("ALTER TABLE watches ADD COLUMN approved_at INTEGER")  # installs from 0.1.0
+        have = [c["name"] for c in con.execute("PRAGMA table_info(watches)")]
+        for name, kind in (("approved_at", "INTEGER"), ("excluded", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in have:  # installs from before this column
+                con.execute(f"ALTER TABLE watches ADD COLUMN {name} {kind}")
     os.chmod(path(), 0o600)  # it holds your Plex token and Tautulli key
 
 

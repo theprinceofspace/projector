@@ -1,12 +1,12 @@
 # Projector
 
-Keeps Plex and Letterboxd in step. Movies you finish on Plex go in your Letterboxd diary once you've said they were yours, and your Letterboxd ratings and reviews come back to Plex.
+Keeps Plex and Letterboxd in step. Movies you finish on Plex go in your Letterboxd diary after a quick check from you, and your Letterboxd ratings and reviews come back to Plex.
 
 Free and open source. Runs in Docker, and was built for a Synology NAS.
 
-- **Plex to Letterboxd.** Finished movies from Tautulli wait in a queue. Tap *Mine* or *Not me*, and yours upload on their own.
+- **Plex to Letterboxd.** Finished movies from Tautulli collect in a list. Leave out any that weren't yours, send the batch, and it uploads on its own.
 - **Letterboxd to Plex.** New star ratings and reviews are copied every six hours.
-- **Made for shared TVs.** You see the device and time of each play. Mark the devices only you use, and those skip the queue.
+- **Made for shared TVs.** You see the device and time of each play. Mark the devices only you use, and those skip the list.
 - **Made to be left alone.** One reminder every two weeks if something is waiting, and an alert if something stays broken.
 
 ## Install
@@ -30,17 +30,17 @@ Open `http://<your-server>:7979` and choose a password. There is no `.env` file 
 
 ## The first run
 
-You may start with hundreds of films. Your Letterboxd export removes the ones already in your diary and marks the ones you logged some other time. Then filter by device and use *Mine* or *Not me* on the whole list at once. You can undo that.
+You may start with hundreds of films. Your Letterboxd export removes the ones already in your diary and marks the ones you logged some other time. Then filter by device and leave out a whole group at once, such as everything on a shared TV or everything logged another time. Send the rest with one button. You can undo that.
 
 Large batches upload 50 at a time, every half hour.
 
 ## How the upload works
 
-Letterboxd has no public way to add diary entries, so the `browser` container runs an ordinary Chromium that you sign in to yourself. A small extension opens Letterboxd's own import page in it, submits the films you approved, and closes the page. Projector never sees your Letterboxd password.
+Letterboxd has no public way to add diary entries, so the `browser` container runs an ordinary Chromium that you sign in to yourself. A small extension opens Letterboxd's own import page in it, submits the films you sent, and closes the page. Projector never sees your Letterboxd password.
 
 If Letterboxd asks you to sign in again or prove you are human, the upload stops and you get an alert. It does not try to get past the check. Open the browser from Settings, deal with it, and uploads carry on.
 
-**Letterboxd's terms restrict automated tools.** This only adds your own films to your own diary, but whether to use it is your call. To go without, turn off uploads in Settings, remove the `browser` service, and import the file from the queue by hand.
+**Letterboxd's terms restrict automated tools.** This only adds your own films to your own diary, but whether to use it is your call. To go without, turn off uploads in Settings, remove the `browser` service, and import the file by hand.
 
 ## Good to know
 

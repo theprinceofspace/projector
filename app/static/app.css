@@ -37,10 +37,12 @@ fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:16px 0 0;dis
 .settings label:not(.check){display:grid;gap:4px;font-weight:550}.settings input:not([type=checkbox]),.settings select{width:100%;font-weight:400}.unit{display:flex;align-items:center;gap:10px;font-weight:400}.settings .unit input{width:96px}
 summary{cursor:pointer;color:var(--soft);padding:8px 0}
 .login{max-width:360px;padding-top:18vh}.login form{display:grid;gap:14px;margin-top:20px}.login label{display:grid;gap:4px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:6px 8px 6px 16px;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 32px)}#toast[hidden],[hidden]{display:none!important}#toast button{background:none;border:0;color:inherit;text-decoration:underline}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 16px;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 32px)}#toast[hidden],[hidden]{display:none!important}#toast button{background:none;border:0;color:inherit;text-decoration:underline}
 @media(max-width:560px){.films>li{grid-template-columns:36px 56px 1fr;gap:12px}.poster{width:56px;height:84px}.decide{grid-template-columns:1fr}.btns{grid-column:1;grid-row:auto;flex-direction:row}.btns button{flex:1}.plain>li{grid-template-columns:68px 1fr auto}}
 input[type=file]{max-width:100%;padding:8px}form.row label{min-width:0;max-width:100%}
 code{font:.95rem ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
 .filter{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:4px 0 12px}.filter label{display:grid;gap:2px;flex:1 1 150px;min-width:0}.filter label span{font-size:.875rem;color:var(--soft)}.filter select,.filter input{width:100%;min-width:0}
 .bulk{display:flex;align-items:center;gap:10px;margin:0 0 16px}.pages{justify-content:center;align-items:center;gap:14px;margin:20px 0;color:var(--soft)}.pages a{color:var(--ink);border-radius:8px}
 #browser{display:grid;gap:8px;scroll-margin-top:20px}
+.films .out .poster,.films .out .when,.films .out .what,.films .out .opts{opacity:.45}.films .out h2{text-decoration:line-through}
+#process{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;gap:14px;background:var(--bg);border-top:1px solid var(--line);padding:14px 0;color:var(--soft)}#process button{min-width:200px;gap:.3em}#toast{bottom:88px}

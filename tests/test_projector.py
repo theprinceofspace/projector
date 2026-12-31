@@ -39,6 +39,10 @@ def rows(status=None):
         return [dict(r) for r in con.execute("SELECT * FROM watches WHERE ? IS NULL OR status=? ORDER BY id", (status, status))]
 
 
+def all_ids():
+    return ",".join(str(r["id"]) for r in rows("pending"))
+
+
 def pushes():
     with db.connect() as con:
         return {(r["title"], r["kind"]): dict(r) for r in con.execute("SELECT * FROM pushes")}
@@ -81,13 +85,16 @@ def test_full_check_in(world, web):
         return {r['title'][:4]: r['status'] for r in rows()}
     heat, p2, bob = sorted(rows(), key=lambda r: r["watched_at"])
     assert "P2&#39;s Film" in web.get("/").text
-    web.post(f"/watch/{heat['id']}", data={"action": "mine", "rating10": "9"})
-    web.post(f"/watch/{p2['id']}", data={"action": "skip"})
-    web.post(f"/watch/{bob['id']}", data={"action": "mine"})
+    web.post(f"/watch/{heat['id']}", data={"action": "save", "rating10": "9"})
+    web.post(f"/watch/{p2['id']}", data={"action": "exclude"})
+    assert now() == {"Heat": "pending", "P2's": "pending", "Say ": "pending"}  # nothing happens until you send it
+    assert "2 going to Letterboxd, 1 left out" in web.post("/process", data={"ids": all_ids()}).text
+    assert now() == {"Heat": "approved", "P2's": "skipped", "Say ": "approved"}
     body = web.post("/export.csv").text
     assert "P2" not in body and '"Say \\"Hi\\", Bob"' in body and body.splitlines()[1].endswith("false,9")
     # Approved after the download: must not be marked as imported.
-    web.post(f"/watch/{p2['id']}", data={"action": "mine"})
+    web.post(f"/watch/{p2['id']}", data={"action": "undo"})
+    web.post("/process", data={"ids": all_ids()})
     web.post("/imported")
     assert now() == {"Heat": "sent", "P2's": "approved", "Say ": "sent"}
     world.feed = [item(5, "Heat", 1995, 949, heat["watched_date"], 4.5)]
@@ -242,14 +249,17 @@ def test_settings_keep_secrets_and_clean_username(world, web):
     assert web.get("/activity").status_code == 200
 
 
-def test_bulk_only_takes_what_was_listed_and_can_be_undone(world, web):
-    world.plays = [play(1, "A", 2000, 1, 3), play(2, "B", 2000, 2, 3)]
+def test_process_only_takes_what_was_listed_and_can_be_undone(world, web):
+    world.plays = [play(1, "A", 2000, 1, 3), play(2, "B", 2000, 2, 3), play(3, "C", 2000, 3, 3)]
     sync.run()
-    web.post("/bulk", data={"action": "mine", "ids": str(rows()[0]["id"])})
-    assert sorted(r["status"] for r in rows()) == ["approved", "pending"]
+    a, b, c = rows()
+    web.post("/bulk", data={"action": "exclude", "ids": f"{a['id']},{c['id']}"})
+    web.post("/bulk", data={"action": "include", "ids": str(c["id"])})
+    web.post("/process", data={"ids": f"{a['id']},{b['id']}"})  # C arrived after the page loaded
+    assert [r["status"] for r in rows()] == ["skipped", "approved", "pending"]
     assert "Undo that" in web.get("/?undo=1").text
     web.post("/bulk/undo")
-    assert {r["status"] for r in rows()} == {"pending"}
+    assert [(r["status"], r["excluded"]) for r in rows()] == [("pending", 1), ("pending", 0), ("pending", 0)]
 
 
 def test_big_first_run(world, web):
@@ -270,9 +280,10 @@ def test_big_first_run(world, web):
     web.post("/letterboxd-export", files={"file": ("x.zip", buf.getvalue())})
     text = web.get("/?seen=logged").text
     assert len(rows("synced")) == 300 and "These 200" in text and "Page 1 of 2" in text
-    ipad = web.get("/?device=iPad+on+Roku&seen=new").text
-    ids = ipad.split('name="ids" value="')[1].split('"')[0]
-    web.post("/bulk", data={"action": "mine", "ids": ids})
+    for q in ("device=TV+on+Roku", "seen=logged"):
+        ids = web.get("/?" + q).text.split('name="ids" value="')[1].split('"')[0]
+        web.post("/bulk", data={"action": "exclude", "ids": ids})
+    web.post("/process", data={"ids": all_ids()})
     assert len(rows("approved")) == len([i for i in range(501, 1501) if i % 3])
     assert time.time() - started < 20
     with db.connect() as con:
@@ -286,7 +297,8 @@ def test_rewatch_is_worked_out_after_all_decisions(world, web):
     world.films = [film(10, 1, "Heat", 1995, 949)]
     sync.run()
     for w in sorted(rows(), key=lambda r: -r["watched_at"]):
-        web.post(f"/watch/{w['id']}", data={"action": "mine", "rewatch_was": ""})
+        web.post(f"/watch/{w['id']}", data={"action": "save", "rewatch_was": ""})
+    web.post("/process", data={"ids": all_ids()})
     assert [r["is_rewatch"] for r in sync.make_batch()[1]] == [False, True]
 
 
@@ -294,7 +306,6 @@ def test_uploader_flow(world, web):
     world.plays = [play(1, "Heat", 1995, 10, 9), play(2, "Alien", 1979, 11, 5), play(3, "No Id", 2020, 12, 4, guid="local://3")]
     world.films = [film(10, 1, "Heat", 1995, 949), film(11, 2, "Alien", 1979, 348)]
     sync.run()
-    by = {r["title"]: r["id"] for r in rows()}
     folder = db.DATA_DIR / "uploader"
     key = json.loads((folder / "config.json").read_text())["key"]
     assert key not in web.get("/settings").text and "Has not checked in yet" in web.get("/settings").text
@@ -306,8 +317,7 @@ def test_uploader_flow(world, web):
         assert ext.get("/api/uploader/next").status_code == 401
         assert ext.get("/api/uploader/next", headers={"Authorization": "Bearer nope"}).status_code == 401
         assert ext.get("/settings", headers=auth, follow_redirects=False).headers["location"] == "/login"
-        for i in by.values():
-            web.post(f"/watch/{i}", data={"action": "mine"})
+        web.post("/process", data={"ids": all_ids()})
         assert ext.get("/api/uploader/next", headers=auth).json()["count"] == 0  # still inside the undo window
         with db.connect() as con:
             con.execute("UPDATE watches SET approved_at=approved_at-601 WHERE title<>'Alien'")
@@ -332,10 +342,10 @@ def test_own_devices_skip_the_queue(world):
 
 def test_upgrade_from_first_version(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(db, "SCHEMA", db.SCHEMA.replace(", approved_at INTEGER", ""))
+    monkeypatch.setattr(db, "SCHEMA", db.SCHEMA.split(", approved_at INTEGER,")[0] + db.SCHEMA.split("leave it out")[1])
     db.init()
     with db.connect() as con:
-        assert "approved_at" in [c["name"] for c in con.execute("PRAGMA table_info(watches)")]
+        assert {"approved_at", "excluded"} <= {c["name"] for c in con.execute("PRAGMA table_info(watches)")}
 
 
 def test_partly_saved_upload_is_checked_against_the_feed(world, web):

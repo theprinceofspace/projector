@@ -5,15 +5,9 @@ const urlOf = (form) => form.getAttribute("action");
 const post = (url, body) => fetch(url, { method: "POST", body, headers: { "x-projector": "1" } });
 let timer;
 
-function toast(text, undo) {
+function toast(text) {
   const t = $("#toast");
   t.textContent = text;
-  if (undo) {
-    const b = document.createElement("button");
-    b.textContent = "Undo";
-    b.onclick = undo;
-    t.append(b);
-  }
   t.hidden = false;
   clearTimeout(timer);
   timer = setTimeout(() => (t.hidden = true), 8000);
@@ -22,36 +16,26 @@ function toast(text, undo) {
 document.querySelectorAll(".decide").forEach((form) =>
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const action = e.submitter?.value ?? "mine";
+    const button = form.querySelector(".toggle");
+    const leaveOut = button.value === "exclude";
     const data = new FormData(form);
-    data.set("action", action);
-    form.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    data.set("action", button.value);
+    button.disabled = true;
     const r = await post(urlOf(form), data).catch(() => null);
-    form.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    button.disabled = false;
     if (!r?.ok) return toast("That did not save. Try again.");
-    const row = form.closest("li");
-    const next = row.nextElementSibling ?? row.previousElementSibling;
-    row.remove();
-    const counts = await r.json();
-    if (!next) return location.reload();
-    next.querySelector("button")?.focus({ preventScroll: true });
-    $("#n-pending").textContent = counts.pending;
-    const bulk = $(".bulk [name=ids]");
-    if (bulk) {
-      bulk.value = bulk.value.split(",").filter((i) => !urlOf(form).endsWith("/" + i)).join(",");
-      const n = bulk.value.split(",").length;
-      $(".bulk strong").textContent = $(".bulk strong").textContent.replace(/\d+/, n);
-    }
-    toast(action === "mine" ? "Added to the next file" : "Skipped", async () => {
-      const undo = new FormData();
-      undo.set("action", "undo");
-      await post(urlOf(form), undo);
-      location.reload();
-    });
+    form.closest("li").classList.toggle("out", leaveOut);
+    button.value = leaveOut ? "include" : "exclude";
+    button.textContent = leaveOut ? "Include" : "Leave out";
+    button.setAttribute("aria-label", `${button.textContent} ${form.querySelector("h2").textContent}`);
+    button.focus();
+    const { pending, excluded } = await r.json();
+    $("#n-in").textContent = pending - excluded;
+    $("#n-out").textContent = excluded;
   })
 );
 
-// Keep stars and the rewatch box as you set them, so "all of these" uses your choices.
+// Keep stars and the rewatch box as you set them, so sending the batch uses your choices.
 document.querySelectorAll(".decide").forEach((form) =>
   form.addEventListener("change", async () => {
     const data = new FormData(form);

@@ -47,7 +47,7 @@
     <label>Time zone <input name="timezone" value="{{ s.timezone }}" list="zones"><datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist></label>
   </fieldset>
   {% if players %}<fieldset><legend>Devices only you use</legend>
-    <p class="help">Plays on these skip the queue. Leave shared TVs unticked.</p>
+    <p class="help">Plays on these go straight to Letterboxd. Leave shared TVs unticked.</p>
     {% for p in players %}<label class="check"><input type="checkbox" name="my_players" value="{{ p }}" {% if p in my_players %}checked{% endif %}> {{ p }}</label>{% endfor %}
   </fieldset>{% endif %}
   <button class="primary">Save</button>

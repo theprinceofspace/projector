@@ -262,7 +262,8 @@ def run():
 def counts():
     with db.connect() as con:
         c = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM watches GROUP BY status")}
-    return {k: c.get(k, 0) for k in ("pending", "approved", "sent", "synced", "skipped")}
+        c["excluded"] = con.execute("SELECT COUNT(*) FROM watches WHERE status='pending' AND excluded=1").fetchone()[0]
+    return {k: c.get(k, 0) for k in ("pending", "approved", "sent", "synced", "skipped", "excluded")}
 
 
 def remind(now=None):

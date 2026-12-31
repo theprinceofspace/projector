@@ -13,7 +13,7 @@ from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, available_timezones
 
 from fastapi import FastAPI, Form, Request, UploadFile
@@ -270,44 +270,65 @@ def queue(request: Request):
     shown = pending[(n - 1) * PAGE:n * PAGE]
     for w in shown:
         w["time"] = datetime.fromtimestamp(w["watched_at"], tz).strftime("%-I:%M %p")
-    return page(request, "queue.html", pending=shown, matching=pending, total=len(everything), devices=devices, pick=pick,
+    return page(request, "queue.html", pending=shown, matching=pending, all_ids=",".join(str(w["id"]) for w in everything),
+                total=len(everything), devices=devices, pick=pick,
                 filtered=any(pick.values()), page_n=n, pages=pages, query=urlencode(pick), approved=approved[:PAGE], batch=batch,
                 stale=stale, has_export=has_export, logged=sum(w["logged"] for w in everything), auto=sync.uploading(s),
                 by_hand=sum(not (w["tmdb_id"] or w["imdb_id"]) for w in approved), can_undo=q.get("undo") and s.get("last_bulk"))
 
 
+def same_list(request):
+    """Back to the queue with the filter and page you were on."""
+    u = urlsplit(request.headers.get("referer", ""))
+    return RedirectResponse("/?" + u.query if u.path == "/" and u.query else "/", 303)
+
+
 @app.post("/watch/{wid}")
 def decide(request: Request, wid: int, action: str = Form(...), rating10: str = Form(""), rewatch: str = Form(""),
            rewatch_was: str = Form("")):
-    status = {"mine": "approved", "skip": "skipped", "undo": "pending", "save": "pending"}.get(action)
-    if not status:
+    if action not in ("include", "exclude", "save", "undo"):
         return Response("Unknown action", 400)
     with db.connect() as con:
-        if action in ("mine", "save"):
+        if action == "undo":
+            con.execute("UPDATE watches SET status='pending', excluded=0, batch_id=NULL, sent_at=NULL WHERE id=?", (wid,))
+        else:
             rating = int(rating10) if rating10.isdigit() and 1 <= int(rating10) <= 10 else None
             con.execute("UPDATE watches SET rating10=? WHERE id=?", (rating, wid))
             if bool(rewatch) != bool(rewatch_was):  # only a box you changed is fixed; the rest is worked out at upload
                 con.execute("UPDATE watches SET rewatch=? WHERE id=?", (int(bool(rewatch)), wid))
-        if action != "save":
-            con.execute("UPDATE watches SET status=?, batch_id=NULL, sent_at=NULL, approved_at=? WHERE id=?",
-                        (status, int(time.time()), wid))
+            if action != "save":
+                con.execute("UPDATE watches SET excluded=? WHERE id=? AND status='pending'", (int(action == "exclude"), wid))
     if request.headers.get("x-projector"):
         return JSONResponse(sync.counts())
-    return back("/")
+    return same_list(request)
+
+
+def listed(con, ids):
+    """Pending films among the ids a page showed. One that arrived since then waits for its own look."""
+    wanted = {int(i) for i in ids.split(",") if i.isdigit()}
+    return [r for r in con.execute("SELECT * FROM watches WHERE status='pending'").fetchall() if r["id"] in wanted]
 
 
 @app.post("/bulk")
-def bulk(action: str = Form(...), ids: str = Form("")):
-    """Acts on the ids the page listed, so a film that arrived since then still gets its own decision."""
-    status = {"mine": "approved", "skip": "skipped"}.get(action)
-    if not status:
+def bulk(request: Request, action: str = Form(...), ids: str = Form("")):
+    if action not in ("include", "exclude"):
         return Response("Unknown action", 400)
-    wanted = {int(i) for i in ids.split(",") if i.isdigit()}
     with db.connect() as con:
-        rows = [r["id"] for r in con.execute("SELECT id FROM watches WHERE status='pending'") if r["id"] in wanted]
-        con.executemany("UPDATE watches SET status=?, approved_at=? WHERE id=?", [(status, int(time.time()), i) for i in rows])
-    db.put(last_bulk=",".join(map(str, rows)))
-    return RedirectResponse("/?undo=1&msg=" + quote(f"{len(rows)} marked as {'yours' if action == 'mine' else 'not you'}."), 303)
+        con.executemany("UPDATE watches SET excluded=? WHERE id=?",
+                        [(int(action == "exclude"), r["id"]) for r in listed(con, ids)])
+    return same_list(request)
+
+
+@app.post("/process")
+def process(ids: str = Form("")):
+    """Everything goes to Letterboxd except what you left out."""
+    with db.connect() as con:
+        rows = listed(con, ids)
+        con.executemany("UPDATE watches SET status=?, approved_at=?, batch_id=NULL WHERE id=?",
+                        [("skipped" if r["excluded"] else "approved", int(time.time()), r["id"]) for r in rows])
+    out = sum(r["excluded"] for r in rows)
+    db.put(last_bulk=",".join(str(r["id"]) for r in rows))
+    return RedirectResponse("/?undo=1&msg=" + quote(f"{len(rows) - out} going to Letterboxd, {out} left out."), 303)
 
 
 @app.post("/bulk/undo")
