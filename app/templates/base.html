@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Projector{% endblock %}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">Projector</a>
+  <nav>
+    {% for href, label in [("/", "Queue"), ("/activity", "Activity"), ("/settings", "Settings")] %}
+    <a href="{{ href }}" {% if request.url.path == href %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+<main>
+{% if msg %}<p class="note" role="status">{{ msg }}</p>{% endif %}
+{% for label, text in problems %}<p class="note bad"><strong>{{ label }}.</strong> {{ text }}</p>{% endfor %}
+{% block main %}{% endblock %}
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+services:
+  projector:
+    # Uses the prebuilt image when it's available, otherwise builds from this folder
+    image: ghcr.io/theprinceofspace/projector:latest
+    build: .
+    container_name: projector
+    restart: unless-stopped
+    ports:
+      # The port on your server. Set PROJECTOR_PORT in .env to use a different one.
+      - "${PROJECTOR_PORT:-7979}:7979"
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PUID: ${PUID:-}
+      PGID: ${PGID:-}
+      BROWSER_PORT: ${BROWSER_PORT:-7980}
+    volumes:
+      - ./data:/data
+
+  # An ordinary Chromium you open from Projector's Settings. Sign in to Letterboxd once and it
+  # uploads the films you approve. Optional: without it you import a file by hand.
+  browser:
+    image: lscr.io/linuxserver/chromium:latest
+    container_name: projector-browser
+    restart: unless-stopped
+    depends_on:
+      projector:
+        condition: service_healthy   # Projector writes the uploader and the password first
+    ports:
+      - "${BROWSER_PORT:-7980}:3001"
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PUID: ${PUID:-}
+      PGID: ${PGID:-}
+      TITLE: Projector browser
+      CUSTOM_USER: projector
+      FILE__PASSWORD: /projector/password   # set in Projector's Settings
+      CHROME_CLI: --load-extension=/uploader https://letterboxd.com/
+    volumes:
+      - ./browser:/config            # keeps you signed in
+      - ./data/uploader:/uploader:ro
+      - ./data/browser:/projector:ro
+      - ./data/browser/init:/custom-cont-init.d:ro
+    shm_size: 1gb

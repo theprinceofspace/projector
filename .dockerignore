@@ -1,0 +1,7 @@
+.env
+data
+browser
+tests
+.git
+.github
+**/__pycache__

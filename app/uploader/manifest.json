@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Projector Uploader",
+  "version": "1.0.0",
+  "description": "Imports films you approved in Projector to your Letterboxd diary.",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "storage", "scripting", "cookies"],
+  "host_permissions": ["https://letterboxd.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Upload approved films now" }
+}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Activity, Projector{% endblock %}
+{% block main %}
+<h1>Letterboxd to Plex</h1>
+{% if older %}
+<div class="note"><strong>{{ older }} older {{ "entry" if older == 1 else "entries" }} on Letterboxd with a rating or review.</strong>
+  Logged before setup, so not copied to Plex.
+  {% if older_reviews %}{{ older_reviews }} with review text, which would post to your Plex profile.{% endif %}
+  <form method="post" action="/backfill"><button>Copy to Plex</button></form></div>
+{% endif %}
+{% if pushes %}
+<ul class="plain">
+{% for p in pushes %}
+  <li><span class="d">{{ p.updated_at|ago }}</span>
+    <span>{{ p.title }}: {% if p.kind == "rating" %}<span class="stars">{{ p.label|int|stars }}</span>{% elif p.kind == "review" %}review{% else %}marked watched{% endif %}
+    {% if p.status == "error" %}<span class="tag bad">Failed</span>{% elif p.status == "kept" %}<span class="tag">Left alone</span>{% endif %}
+    {% if p.detail %}<small>{{ p.detail }}</small>{% elif p.kind == "review" %}<small>{{ p.label }}</small>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% if pushes|selectattr("status", "equalto", "error")|list %}<form method="post" action="/retry"><button>Retry the failed ones</button></form>{% endif %}
+{% else %}<p class="sub">Rate or review a film on Letterboxd and it will show up here after the next sync.</p>{% endif %}
+
+<h1 class="gap">Plex to Letterboxd</h1>
+{% if history %}
+<ul class="plain">
+{% for w in history %}
+  <li><span class="d">{{ (w.watched_date|day).strftime("%b %-d" if w.watched_date[:4] == this_year else "%b %-d, %Y") }}</span>
+    <span>{{ w.title }} <span class="tag">{{ {"sent": "Imported", "synced": "In your diary", "skipped": "Not you"}[w.status] }}</span></span>
+    {% if w.status == "skipped" %}<form method="post" action="/watch/{{ w.id }}"><button class="quiet" name="action" value="undo">Undo</button></form>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p class="sub">Films you have decided on will be listed here.</p>{% endif %}
+{% endblock %}

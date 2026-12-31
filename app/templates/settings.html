@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Settings, Projector{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+{% if not ready %}<p class="sub">Tautulli and your Letterboxd username are required. Plex is needed to write ratings and reviews back.</p>{% endif %}
+<form method="post" action="/settings" class="settings">
+  <fieldset><legend>Tautulli</legend>
+    <label>Address <input name="tautulli_url" value="{{ s.tautulli_url }}" placeholder="http://192.168.1.10:8181" inputmode="url"></label>
+    <label>API key <input name="tautulli_key" type="password" autocomplete="off" placeholder="{{ 'Saved. Leave blank to keep it.' if s.tautulli_key else 'Tautulli, Settings, Web Interface' }}"></label>
+    {% if user_error %}<p class="note bad">{{ user_error }}</p>{% endif %}
+    {% if users %}<label>Whose plays <select name="tautulli_user"><option value="">Pick someone</option>
+      {% for u in users %}<option value="{{ u.id }}" {% if u.id == s.tautulli_user %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+    {% else %}<p class="help">Save the address and key, then choose whose plays to track.</p>{% endif %}
+  </fieldset>
+  <fieldset><legend>Plex</legend>
+    <label>Address <input name="plex_url" value="{{ s.plex_url }}" placeholder="http://192.168.1.10:32400" inputmode="url"></label>
+    <div class="row"><button type="button" id="plex">{{ "Sign in again" if s.plex_token else "Sign in with Plex" }}</button><span id="plex-state" class="help">{{ "Connected" if s.plex_token else "" }}</span></div>
+    <details><summary>Paste a token instead</summary><label>Plex token <input name="plex_token" type="password" autocomplete="off"></label></details>
+    <p class="help">Sign in as the person whose plays you track. Ratings and reviews are written as that account.</p>
+  </fieldset>
+  <fieldset><legend>Letterboxd</legend>
+    <label>Username <input name="letterboxd_user" value="{{ s.letterboxd_user }}" autocapitalize="none" autocomplete="off"></label>
+    <p class="help">No password needed. Projector reads your public feed.</p>
+    <label class="check"><input type="checkbox" name="auto_upload" {% if s.auto_upload == "1" %}checked{% endif %}> Upload approved films on their own</label>
+    <div id="browser"><div class="row"><a class="button" href="{{ browser_url }}" target="_blank" rel="noopener">Open the NAS browser</a>
+      <span class="help">{% if not s.seen_uploader %}Has not checked in yet{% elif s.browser_user %}Signed in as {{ s.browser_user }}, checked in {{ s.seen_uploader|ago }}{% else %}Running, but not signed in to Letterboxd{% endif %}</span></div>
+      <p class="help">Sign in to Letterboxd there once and leave it running. Your browser will warn about the certificate the first time, which is expected. The name is <strong>projector</strong>, and the password is below.</p>
+      <div class="row"><button type="button" id="show-password">Show password</button><code id="browser-password"></code></div></div>
+  </fieldset>
+  <fieldset><legend>Copy from Letterboxd to Plex</legend>
+    <label class="check"><input type="checkbox" name="push_ratings" {% if s.push_ratings == "1" %}checked{% endif %}> Star ratings</label>
+    <label class="check"><input type="checkbox" name="push_reviews" {% if s.push_reviews == "1" %}checked{% endif %}> Reviews</label>
+    <p class="help">Reviews post to your Plex profile. Who sees them depends on your Plex privacy settings.</p>
+    <label class="check"><input type="checkbox" name="push_watched" {% if s.push_watched == "1" %}checked{% endif %}> Mark films watched when you log them</label>
+  </fieldset>
+  <fieldset><legend>Check-ins</legend>
+    <label>Pushover user key <input name="pushover_user" type="password" autocomplete="off" placeholder="{{ 'Saved. Leave blank to keep it.' if s.pushover_user else '' }}"></label>
+    <label>Pushover app token <input name="pushover_token" type="password" autocomplete="off" placeholder="{{ 'Saved. Leave blank to keep it.' if s.pushover_token else '' }}"></label>
+    <label>Or an ntfy topic or Discord webhook <input name="notify_url" value="{{ s.notify_url }}" placeholder="https://ntfy.sh/a-hard-to-guess-name" inputmode="url"></label>
+    <label>Link to open from the notification <input name="public_url" value="{{ s.public_url }}" placeholder="http://192.168.1.10:7979" inputmode="url"></label>
+    <label>Remind me every <span class="unit"><input name="remind_days" type="number" min="1" max="90" value="{{ s.remind_days }}"> days</span></label>
+  </fieldset>
+  <fieldset><legend>What counts</legend>
+    <label>Ignore plays before <input name="start_date" type="date" value="{{ s.start_date or default_start }}" required></label>
+    <p class="help">Set this to when you started using Tautulli to bring in everything.</p>
+    <label>Finished at <span class="unit"><input name="threshold" type="number" min="1" max="100" value="{{ s.threshold }}"> percent</span></label>
+    <label>Time zone <input name="timezone" value="{{ s.timezone }}" list="zones"><datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist></label>
+  </fieldset>
+  {% if players %}<fieldset><legend>Devices only you use</legend>
+    <p class="help">Plays on these skip the queue. Leave shared TVs unticked.</p>
+    {% for p in players %}<label class="check"><input type="checkbox" name="my_players" value="{{ p }}" {% if p in my_players %}checked{% endif %}> {{ p }}</label>{% endfor %}
+  </fieldset>{% endif %}
+  <button class="primary">Save</button>
+</form>
+
+<h1 class="gap" id="diary">Your existing diary</h1>
+<p class="sub">Do this once, before your first review. Your feed only covers recent entries, so the full export is how Projector knows what you have already logged.</p>
+<p><a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener">Export your data from Letterboxd</a>, then choose the ZIP here.</p>
+<form method="post" action="/letterboxd-export" enctype="multipart/form-data" class="row"><label><span class="vh">Letterboxd export</span><input type="file" name="file" accept=".zip" required></label><button>Upload</button></form>
+<h1 class="gap" id="passwords">Passwords</h1>
+<form method="post" action="/password" class="settings"><fieldset><legend>Projector</legend>
+  <label>Current password <input type="password" name="current" required autocomplete="current-password"></label>
+  <label>New password <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+  </fieldset><button>Change password</button></form>
+<form method="post" action="/browser-password" class="settings gap"><fieldset><legend>NAS browser</legend>
+  <p class="help">It started with a random one. It opens a browser signed in to your Letterboxd account, so keep it strong.</p>
+  <label>New password <input type="password" name="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+  </fieldset><button>Change browser password</button></form>
+<div class="row gap">
+  {% if s.notify_url or s.pushover_token %}<form method="post" action="/test-notification"><button class="quiet">Send a test notification</button></form>{% endif %}
+  <form method="post" action="/logout"><button class="quiet">Sign out</button></form>
+</div>
+<p class="help">Projector {{ version }}. Not affiliated with Letterboxd, Plex or Tautulli.</p>
+{% endblock %}

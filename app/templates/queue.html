@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% macro film(w) %}
+  <div class="when"><b>{{ (w.watched_date|day).day }}</b><span>{{ (w.watched_date|day).strftime("%b") }}</span>{% if w.watched_date[:4] != this_year %}<span>{{ w.watched_date[:4] }}</span>{% endif %}</div>
+  <div class="poster"><span aria-hidden="true">{{ w.title[:1] }}</span><img src="/poster/{{ w.id }}" alt="" loading="lazy" onerror="this.remove()"></div>
+{% endmacro %}
+{% block main %}
+<div class="head">
+  <h1>{% if total %}<span id="n-pending">{{ counts.pending }}</span> to review{% else %}Nothing to review{% endif %}</h1>
+  <form method="post" action="/sync"><button class="quiet" {% if syncing %}disabled{% endif %}>{{ "Syncing" if syncing else "Sync now" }}</button></form>
+</div>
+<p class="sub">Last synced {{ s.last_run|ago }}. Films you log on Letterboxd yourself leave this list on their own.</p>
+{% if can_undo %}<form method="post" action="/bulk/undo" class="row"><button>Undo that</button></form>{% endif %}
+
+{% if total > 40 and not has_export %}
+<div class="note"><strong>Before you go through these, <a href="/settings#diary">upload your Letterboxd export</a>.</strong>
+  Films already in your diary will leave the list, and the rest will be marked so you can tell which are new.</div>
+{% endif %}
+{% if stale %}
+<div class="note">
+  <strong>{{ stale }} imported {{ "film has" if stale == 1 else "films have" }} not shown up in your Letterboxd feed.</strong> Check your diary.
+  <form method="post" action="/requeue" class="row"><button>Import again</button><button class="quiet" name="there" value="1">They're there</button></form>
+</div>
+{% endif %}
+
+{% if total > 5 or filtered %}
+<form class="filter" action="/">
+  <label><span>Device</span><select name="device"><option value="">All devices</option>
+    {% for d, n in devices %}<option value="{{ d }}" {% if d == pick.device %}selected{% endif %}>{{ d }} ({{ n }})</option>{% endfor %}</select></label>
+  {% if logged %}<label><span>On Letterboxd</span><select name="seen"><option value="">Either</option>
+    <option value="new" {% if pick.seen == "new" %}selected{% endif %}>Not logged ({{ total - logged }})</option>
+    <option value="logged" {% if pick.seen == "logged" %}selected{% endif %}>Logged another time ({{ logged }})</option></select></label>{% endif %}
+  <label><span>Title</span><input type="search" name="q" value="{{ pick.q }}"></label>
+  <button>Show</button>
+</form>
+{% if matching %}
+<form method="post" action="/bulk" class="bulk"><input type="hidden" name="ids" value="{{ matching|map(attribute='id')|join(',') }}">
+  <strong>{{ "These " ~ matching|length if filtered else "All " ~ matching|length }}</strong>
+  <button name="action" value="mine">Mine</button><button name="action" value="skip">Not me</button></form>
+{% else %}<p class="sub">Nothing matches. <a href="/">Show everything</a></p>{% endif %}
+{% endif %}
+
+<ul class="films" id="pending">
+{% for w in pending %}
+  <li>
+    {{ film(w) }}
+    <form method="post" action="/watch/{{ w.id }}" class="decide">
+      <div class="what"><h2>{{ w.title }}</h2>
+        <p>{{ w.year or "" }}{% if not w.tmdb_id and not w.imdb_id %} <span class="tag">No id, check the match</span>{% endif %}{% if w.logged %} <span class="tag">Logged another time</span>{% endif %}</p>
+        <p class="clue">{{ (w.watched_date|day).strftime("%A") }}, {{ w.time }}{% if w.player %}. {{ w.player }}{% endif %}</p></div>
+      <div class="opts">
+        <label><span class="vh">Rating for {{ w.title }}</span>
+          <select name="rating10"><option value="">No rating</option>
+          {% for r in range(10, 0, -1) %}<option value="{{ r }}" {% if w.rating10 == r %}selected{% endif %}>{{ r|stars }}</option>{% endfor %}</select></label>
+        <label class="check"><input type="checkbox" name="rewatch" value="1" {% if w.is_rewatch %}checked{% endif %}> Rewatch</label>
+        <input type="hidden" name="rewatch_was" value="{{ 1 if w.is_rewatch else "" }}">
+      </div>
+      <div class="btns"><button name="action" value="mine" class="primary">Mine</button><button name="action" value="skip">Not me</button></div>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% if pages > 1 %}<nav class="pages" aria-label="Pages">{% if page_n > 1 %}<a class="button" href="/?{{ query }}&page={{ page_n - 1 }}">Newer</a>{% endif %}
+  <span>Page {{ page_n }} of {{ pages }}</span>{% if page_n < pages %}<a class="button" href="/?{{ query }}&page={{ page_n + 1 }}">Older</a>{% endif %}</nav>{% endif %}
+
+<section id="ready" {% if not approved %}hidden{% endif %}>
+  <h1><span id="n-approved">{{ counts.approved }}</span> ready {{ "to upload" if auto else "for Letterboxd" }}</h1>
+  {% if auto %}<p class="sub">Starts about ten minutes after you approve{% if counts.approved > 50 %}, 50 at a time every half hour{% endif %}. Browser last checked in {{ s.seen_uploader|ago }}.{% if by_hand %} {{ by_hand }} without an id {{ "needs" if by_hand == 1 else "need" }} importing by hand.{% endif %}</p>
+  <details><summary>Import by hand</summary>
+  {% elif s.auto_upload == "1" %}<p class="sub">To have these upload on their own, <a href="/settings#browser">sign in to Letterboxd in the NAS browser</a>.</p>{% endif %}
+  <ol class="steps">
+    <li><form method="post" action="/export.csv"><button class="primary" id="download">Download the file</button></form></li>
+    <li><a class="button" href="https://letterboxd.com/import/" target="_blank" rel="noopener">Open Letterboxd import</a><p>Choose the file, check the matches, confirm.</p></li>
+    <li><form method="post" action="/imported"><button id="imported" {% if not batch %}disabled{% endif %}>I imported it</button></form></li>
+  </ol>{% if auto %}</details>{% endif %}
+  <ul class="plain">
+  {% for w in approved %}
+    <li><span class="d">{{ (w.watched_date|day).strftime("%b %-d" if w.watched_date[:4] == this_year else "%b %-d, %Y") }}</span> <span>{{ w.title }} <span class="stars">{{ w.rating10|stars }}</span>{% if w.is_rewatch %} <span class="tag">Rewatch</span>{% endif %}{% if auto and not w.tmdb_id and not w.imdb_id %} <span class="tag">No id, import by hand</span>{% endif %}</span>
+      <form method="post" action="/watch/{{ w.id }}"><button class="quiet" name="action" value="undo">Undo</button></form></li>
+  {% endfor %}
+  </ul>
+  {% if counts.approved > approved|length %}<p class="help">And {{ counts.approved - approved|length }} more.</p>{% endif %}
+</section>
+{% endblock %}
